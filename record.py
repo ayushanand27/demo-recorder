@@ -74,8 +74,9 @@ def make_audio(text, voice, rate, out, engine):
 
 
 def ass_time(t):
-    t = max(0.0, t)
-    return "%d:%02d:%05.2f" % (int(t // 3600), int(t % 3600 // 60), t % 60)
+    # Round to whole centiseconds first, so 59.999 becomes 1:00.00, not 0:60.00.
+    cs = int(round(max(0.0, t) * 100))
+    return "%d:%02d:%02d.%02d" % (cs // 360000, cs // 6000 % 60, cs // 100 % 60, cs % 100)
 
 
 def make_ass(caps, W, H, path, size):
@@ -101,7 +102,9 @@ def make_ass(caps, W, H, path, size):
 
 
 def srt_time(t):
-    return "%02d:%02d:%02d,%03d" % (int(t // 3600), int(t % 3600 // 60), int(t % 60), int(t % 1 * 1000))
+    # Round to whole milliseconds first: 4.35 % 1 * 1000 is 349.99..., not 350.
+    ms = int(round(max(0.0, t) * 1000))
+    return "%02d:%02d:%02d,%03d" % (ms // 3600000, ms // 60000 % 60, ms // 1000 % 60, ms % 1000)
 
 
 def resolve_url(u, base):
@@ -162,9 +165,12 @@ def do_actions(page, step, base):
     if "scroll" in step:
         n = int(step["scroll"])
         sign = 1 if n >= 0 else -1
-        for _ in range(abs(n) // 40):
+        full, rest = divmod(abs(n), 40)
+        for _ in range(full):
             page.mouse.wheel(0, 40 * sign)
             time.sleep(0.02)
+        if rest:  # scroll 30 or 70 used to drop the last part
+            page.mouse.wheel(0, rest * sign)
         time.sleep(0.3)
     if "wait" in step:
         time.sleep(float(step["wait"]))
